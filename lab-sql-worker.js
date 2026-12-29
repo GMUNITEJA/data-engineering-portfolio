@@ -1,0 +1,6 @@
+'use strict';
+importScripts('vendor/sql-wasm.js','lab-core.js');
+const ready=initSqlJs({locateFile:file=>'vendor/'+file});
+function makeDB(SQL){const db=new SQL.Database();for(const [table,cols] of Object.entries(LabCore.schemas)){db.run('CREATE TABLE '+table+' ('+cols.map(x=>x.join(' ')).join(',')+')');const st=db.prepare('INSERT INTO '+table+' VALUES ('+cols.map(()=>'?').join(',')+')');for(const row of LabCore.data[table])st.run(row);st.free();}db.run('PRAGMA query_only = ON');return db;}
+function query(db,code){const q=code.trim();if(!/^\s*(?:--[^\n]*\n\s*)*(SELECT|WITH|EXPLAIN)\b/i.test(q))throw Error('Use a read-only SELECT, WITH, or EXPLAIN query.');if(q.length>10000)throw Error('Keep SQL under 10,000 characters.');const stmt=db.prepare(q);try{const columns=stmt.getColumnNames(),rows=[];let truncated=false;while(stmt.step()){if(rows.length>=200){truncated=true;break;}rows.push(stmt.get());}return {columns,rows,truncated};}finally{stmt.free();}}
+self.onmessage=async e=>{try{const SQL=await ready;const db=makeDB(SQL);try{const result=query(db,e.data.code);let expected=null;try{expected=query(db,e.data.reference);}catch{}self.postMessage({result,match:LabCore.matchExpected(result,expected)});}finally{db.close();}}catch(error){self.postMessage({error:error?.message||String(error)});}};
